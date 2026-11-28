@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>16×16 手書き数字認識AI 多層MLP 学習可視化シミュレータ</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+    background: #f1f5f9; color: #0f172a; font-size: 13px;
+  }
+  header {
+    background: #182030; color: #e2e8f0; padding: 8px 14px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  }
+  .btn {
+    padding: 5px 10px; border-radius: 6px; border: 1px solid #cbd5e1;
+    background: #f8fafc; color: #1e293b; cursor: pointer; font-weight: 600; font-size: 12px;
+  }
+  .btn:hover { background: #e2e8f0; }
+  .btn.sm { padding: 2px 7px; font-size: 11px; }
+  .btn.primary { background: #2563eb; color: #fff; border-color: #1d4ed8; }
+  .btn.green { background: #16a34a; color: #fff; border-color: #15803d; }
+  .btn.purple { background: #7c3aed; color: #fff; border-color: #6d28d9; }
+  .btn.teal { background: #0d9488; color: #fff; border-color: #0f766e; }
+  .btn.edu-off { background: #334155; color: #f1f5f9; border-color: #f59e0b; }
+  .btn.edu-on { background: #f59e0b; color: #111827; border-color: #fbbf24; }
+  .status { margin-left: auto; font-weight: bold; font-size: 13px; }
+  .main-grid {
+    display: grid; grid-template-columns: 300px 1fr 460px; gap: 10px; padding: 10px;
+    max-width: 1580px; margin: 0 auto;
+  }
+  @media (max-width: 1240px) { .main-grid { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; }
+  h2 { margin: 0 0 8px 0; font-size: 15px; color: #0f172a; }
+  #drawCanvas { border: 1px solid #94a3b8; cursor: crosshair; touch-action: none; display: block; margin: 0 auto; }
+  .row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+  .digit-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 4px; }
+  .digit-grid .btn { padding: 4px 0; text-align: center; }
+  .prob-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; font-size: 12px; }
+  .prob-bar-bg { flex: 1; height: 12px; background: #e2e8f0; border: 1px solid #cbd5e1; border-radius: 3px; overflow: hidden; }
+  .prob-bar-fg { height: 100%; background: #64748b; transition: width 0.08s; }
+  .prob-best .prob-bar-fg { background: #2563eb; }
+  .prob-best { font-weight: bold; color: #1d4ed8; }
+
+  .layer-ctrl-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; margin-bottom: 8px; }
+  .layer-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .layer-chip {
+    display: flex; align-items: center; gap: 5px; background: #fff; border: 1px solid #cbd5e1;
+    border-radius: 6px; padding: 4px 7px; font-size: 11.5px;
+  }
+  .layer-chip.active { border-color: #f59e0b; background: #fffbeb; }
+  .layer-chip select { font-size: 11px; padding: 1px 3px; border-radius: 4px; border: 1px solid #94a3b8; }
+
+  #netCanvas, #bigNetCanvas { width: 100%; display: block; cursor: pointer; background: #fff; border-radius: 4px; }
+  .sub-graphs { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: start; }
+  @media (max-width: 780px) { .sub-graphs { grid-template-columns: 1fr; } }
+  .mini-graph-box { border: 1px solid #e2e8f0; border-radius: 6px; padding: 7px; background: #f8fafc; }
+  .mini-graph-box h3 { margin: 0 0 5px 0; font-size: 12.5px; }
+  .mini-graph-box canvas { display: block; border: 1px solid #94a3b8; background: #fff; width: 100%; }
+
+  .wb-editor {
+    display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+    background: #f8fafc; border: 1px solid #e2e8f0; padding: 8px; border-radius: 6px; margin-bottom: 8px;
+  }
+  .wb-row { display: flex; align-items: center; gap: 4px; margin: 3px 0; }
+  .wb-row label { width: 135px; font-size: 12px; font-weight: 600; }
+  .wb-row input { width: 72px; padding: 3px 5px; border: 1px solid #94a3b8; border-radius: 4px; font-family: monospace; }
+  .card { border-radius: 6px; padding: 8px 10px; margin-bottom: 7px; border: 1px solid #cbd5e1; line-height: 1.5; }
+  .card-head { font-weight: bold; margin-bottom: 3px; font-size: 13px; }
+  .card-body { font-size: 12.5px; white-space: pre-wrap; }
+  .c-fwd  { background: #eff6ff; border-color: #93c5fd; } .c-fwd .card-head  { color: #1e40af; }
+  .c-loss { background: #f8fafc; border-color: #cbd5e1; } .c-loss .card-head { color: #334155; }
+  .c-upd  { background: #f0fdf4; border-color: #86efac; } .c-upd .card-head  { color: #15803d; }
+  .c-edu  { background: #fef3c7; border: 2px solid #f59e0b; color: #78350f; font-size: 13px; }
+  body.edu-mode .card-head { font-size: 15.5px; }
+  body.edu-mode .card-body { font-size: 14.5px; }
+  body.edu-mode .c-edu     { font-size: 15px; }
+  body.edu-mode h2         { font-size: 17px; }
+
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
+    z-index: 1000; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-box {
+    background: #fff; border-radius: 10px; padding: 14px; max-width: 96vw; max-height: 94vh;
+    display: flex; flex-direction: column; gap: 8px; box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+  }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  #graph3dCanvas { border: 1px solid #cbd5e1; border-radius: 6px; cursor: grab; touch-action: none; background: #0f172a; }
+  #graph3dCanvas:active { cursor: grabbing; }
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: #0f172a; color: #f8fafc; padding: 8px 16px; border-radius: 8px;
+    font-weight: bold; font-size: 13px; z-index: 2000; display: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <button id="btnEdu" class="btn edu-off">[ ] 教育モード OFF</button>
+  <button id="btnAuto" class="btn">自動学習: OFF</button>
+  <button id="btnEpoch" class="btn">全数字10エポック学習</button>
+  <button id="btnLr" class="btn">学習率 η=0.40</button>
+  <button id="btnReset" class="btn">重み初期化</button>
+  <button id="btnSaveWeights" class="btn teal">💾 重み保存</button>
+  <button id="btnLoadWeights" class="btn teal">📂 重み読込</button>
+  <input type="file" id="fileLoadWeights" accept=".json" style="display:none;">
+  <button id="btnOpen3D" class="btn purple">⛰️ 3Dグラフを表示</button>
+  <div class="status" id="statusText">Loss = 0.0000 | 更新回数 = 0</div>
+</header>
+
+<div id="toast" class="toast"></div>
+
+<div class="main-grid">
+  <!-- 左ペイン -->
+  <div class="panel">
+    <h2>1. 16×16 手書きキャンバス</h2>
+    <canvas id="drawCanvas" width="272" height="272"></canvas>
+    <div style="font-size:11px; color:#b45309; margin-top:4px; text-align:center;" id="selPixelInfo">
+      選択中の入力ノード: X120 (行7, 列8) = 0.00
+    </div>
+    <div class="row">
+      <button id="btnClear" class="btn">クリア</button>
+      <button id="btnEraser" class="btn">操作: 描く(左)</button>
+      <button id="btnBrush" class="btn primary">ペン: ソフト</button>
+    </div>
+    <div style="margin-top:8px; font-size:12px; color:#475569;">サンプル数字読み込み:</div>
+    <div class="digit-grid" id="patBtns"></div>
+    <div style="margin-top:8px; font-size:12px; color:#475569;">正解ラベル (Target) 指定:</div>
+    <div class="digit-grid" id="tgtBtns"></div>
+    <h2 style="margin-top:10px;" id="predTitle">出力層の予測確信度 (AIの予想: 0)</h2>
+    <div id="probBars"></div>
+  </div>
+
+  <!-- 中央ペイン -->
+  <div style="display:flex; flex-direction:column; gap:10px;">
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+        <h2 id="netTitle" style="margin:0;">2. ネットワーク可視化</h2>
+        <button id="btnOpenBigNet" class="btn primary">🔍 大きく表示</button>
+      </div>
+
+      <div class="layer-ctrl-box">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <b>隠れ層の数:</b>
+          <button id="btnLayerDec" class="btn sm">－</button>
+          <span id="lblNumHidden" style="font-weight:bold; min-width:38px; text-align:center;">1 層</span>
+          <button id="btnLayerInc" class="btn sm">＋</button>
+          <span style="font-size:11px; color:#64748b;">(0〜4層 / 下の各層を個別に調整)</span>
+        </div>
+        <div class="layer-chips" id="layerChips"></div>
+      </div>
+
+      <div style="font-size:11px; color:#64748b; margin-bottom:4px;">
+        <span style="color:#b91c1c;font-weight:bold;">■正の重み(+)</span>
+        <span style="color:#1d4ed8;font-weight:bold;margin-left:8px;">■負の重み(-)</span>
+        <span style="margin-left:10px;">※見にくいときは右上の「🔍大きく表示」を押してください</span>
+      </div>
+      <canvas id="netCanvas" width="600" height="400"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="sub-graphs">
+        <div class="mini-graph-box">
+          <h3 id="actGraphTitle" style="color:#1e40af;">活性化関数のグラフ</h3>
+          <canvas id="actCanvas" width="210" height="120"></canvas>
+          <div id="actGraphInfo" style="font-size:11.5px; margin-top:5px; line-height:1.4;"></div>
+        </div>
+        <div class="mini-graph-box">
+          <h3 id="derivGraphTitle" style="color:#15803d;">微分のグラフ (傾き)</h3>
+          <canvas id="derivCanvas" width="210" height="120"></canvas>
+          <div id="derivGraphInfo" style="font-size:11.5px; margin-top:5px; line-height:1.4;"></div>
+        </div>
+        <div id="eyeBox" style="text-align:center; padding-top:4px;">
+          <div style="font-size:11px; font-weight:bold; margin-bottom:4px;" id="eyeLabel">H0の重み(AIの目)</div>
+          <canvas id="eyeCanvas" width="80" height="80" style="border:1px solid #94a3b8; display:block; margin:0 auto;"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右ペイン -->
+  <div style="display:flex; flex-direction:column; gap:10px;">
+    <div class="panel">
+      <h2>3. 重み手動編集 &amp; 学習のようす</h2>
+      <div class="wb-editor">
+        <div>
+          <div class="wb-row">
+            <label id="lblW">重み W</label>
+            <input type="text" id="inpW">
+            <button id="btnWApply" class="btn">適用</button>
+            <button id="btnWDec" class="btn">-</button>
+            <button id="btnWInc" class="btn">+</button>
+          </div>
+          <div class="wb-row">
+            <label id="lblB">バイアス b</label>
+            <input type="text" id="inpB">
+            <button id="btnBApply" class="btn">適用</button>
+            <button id="btnBDec" class="btn">-</button>
+            <button id="btnBInc" class="btn">+</button>
+          </div>
+        </div>
+        <button id="btnStep" class="btn green" style="height:56px; padding:0 14px;">1ステップ学習<br>(更新)</button>
+      </div>
+
+      <div id="eduCard" class="card c-edu" style="display:none;"></div>
+      <div class="card c-fwd"><div class="card-head" id="c1h"></div><div class="card-body" id="c1b"></div></div>
+      <div class="card c-loss"><div class="card-head" id="c2h"></div><div class="card-body" id="c2b"></div></div>
+      <div class="card c-upd"><div class="card-head" id="c4h"></div><div class="card-body" id="c4b"></div></div>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <h2 style="margin:0;" id="lossTitle">4. 誤差 (Loss) の推移グラフ</h2>
+        <button id="btnClearGraph" class="btn">履歴クリア</button>
+      </div>
+      <canvas id="lossCanvas" width="440" height="145" style="width:100%; border:1px solid #94a3b8; background:#f8fafc;"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- モーダル1: ネットワーク拡大ビュー -->
+<div id="bigNetModal" class="modal-bg">
+  <div class="modal-box" style="width: 1220px;">
+    <div class="modal-head">
+      <h2 style="margin:0;" id="bigNetTitle">🔍 ネットワーク拡大表示 (ノードや線をクリックして選択できます)</h2>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button id="btnBigStep" class="btn green">1ステップ学習</button>
+        <button id="btnBigAuto" class="btn">自動学習: OFF</button>
+        <button id="btnCloseBigNet" class="btn">✕ 閉じる</button>
+      </div>
+    </div>
+    <canvas id="bigNetCanvas" width="1180" height="620" style="border:1px solid #cbd5e1;"></canvas>
+    <div id="bigNetInfo" style="font-size:12.5px; color:#334155; font-weight:600;"></div>
+  </div>
+</div>
+
+<!-- モーダル2: 3次元誤差グラフビュー -->
+<div id="graph3dModal" class="modal-bg">
+  <div class="modal-box" style="width: 820px;">
+    <div class="modal-head">
+      <h2 style="margin:0;">⛰️ 3次元グラフ：重み(w)・バイアス(b) と 誤差(Loss) の地形</h2>
+      <div style="display:flex; gap:8px;">
+        <button id="btn3dStep" class="btn green">1ステップ学習(谷へ移動)</button>
+        <button id="btnClose3D" class="btn">✕ 閉じる</button>
+      </div>
+    </div>
+    <div style="font-size:12px; color:#475569;">
+      マウスまたは指でドラッグすると360度回転できます！青い低い場所（谷底）が「誤差が少ない＝正解に近い状態」です。
+    </div>
+    <canvas id="graph3dCanvas" width="790" height="500"></canvas>
+    <div style="display:flex; justify-content:space-between; font-size:12px; color:#334155; flex-wrap:wrap; gap:8px;">
+      <span>● <b>白い点</b>＝現在の (w, b, Loss) の位置</span>
+      <span>➜ <b>黄色い矢印</b>＝誤差を減らす下り坂の方向（AIが次に進む向き）</span>
+      <span id="info3dCoords" style="font-weight:bold;"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const NUM_IN = 256, NUM_OUT = 10;
+  const LR_CHOICES = [0.15, 0.40, 0.80, 1.50];
+  const DIGITS = [
+    ["................",".....######.....","...##########...","..####....####..","..###......###..",".###........###.",".###........###.",".###........###.",".###........###.",".###........###.",".###........###.","..###......###..","..####....####..","...##########...",".....######.....","................"],
+    ["................",".......###......","......####......","....######......","...#######......",".......###......",".......###......",".......###......",".......###......",".......###......",".......###......",".......###......",".......###......","...###########..","...###########..","................"],
+    ["................","....#######.....","..###########...","..###.....###...","..........###...",".........####...","........####....",".......####.....","......####......",".....####.......","....####........","...####.........","..####..........","..############..","..############..","................"],
+    ["................","...#########....","..###########...","..........####..","..........###...",".........####...",".....#######....",".....#######....",".........####...","..........####..","..........####..","..###.....####..","..###########...","...#########....","................","................"],
+    ["................",".........###....","........####....",".......#####....","......######....",".....###.###....","....###..###....","...###...###....","..###....###....","..############..","..############..",".........###....",".........###....",".........###....",".........###....","................"],
+    ["................","..###########...","..###########...","..###...........","..###...........","..#########.....","..###########...","..........####..","...........###..","...........###..","..###......###..","..####....####..","...##########...","....########....","................","................"],
+    ["................",".....######.....","...#########....","..###...........",".###............",".###............",".##########.....",".############...",".###......####..",".###.......###..",".###.......###..","..###.....###...","...##########...","....########....","................","................"],
+    ["................","..############..","..############..","..........####..",".........####...","........####....",".......####.....","......####......","......###.......",".....###........",".....###........",".....###........",".....###........",".....###........","................","................"],
+    ["................","....#######.....","..###########...","..###.....###...","..###.....###...","...###...###....","....#######.....","....#######.....","...###...###....","..###.....###...","..###.....###...","..###.....###...","...#########....","....#######.....","................","................"],
+    ["................","....########....","..###########...","..###.....####..",".###.......###..",".###.......###..","..####....####..","...###########..",".....#########..","..........###...",".........####...","........####....","...########.....","...######.......","................","................"]
+  ];
+  const OPEN4 = ["................","...###....###...","...###....###...","...###....###...","...###....###...","...###....###...","...###....###...","...###########..","...###########..","..........###...","..........###...","..........###...","..........###...","..........###...","................","................"];
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const sig = z => z > 20 ? 1 : (z < -20 ? 0 : 1 / (1 + Math.exp(-z)));
+  const randR = (lo, hi) => lo + Math.random() * (hi - lo);
+
+  let hiddenConfigs = [ { size: 8, act: "sigmoid" } ];
+  let net = null;
+  let sel = { layer: 1, i: 0, j: 120, mode: "weight" };
+  let selInputP = 120;
+
+  let eduMode = false, autoTrain = false, softBrush = true, eraserMode = false;
+  let targetCls = 0, stepCount = 0, lrIdx = 1, lossHist = [];
+  let lr = LR_CHOICES[lrIdx];
+  const inputX = new Float64Array(NUM_IN);
+  const targetVec = new Float64Array(NUM_OUT);
+
+  let bigNetOpen = false, graph3dOpen = false;
+  let rotY = 0.65, rotX = 0.55;
+  let toastTimer = null;
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.style.display = "block";
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.display = "none"; }, 2800);
+  }
+
+  function actFn(z, act) {
+    if (act === "relu") return z > 0 ? z : 0;
+    if (act === "tanh") return Math.tanh(z);
+    return sig(z);
+  }
+  function actDeriv(z, a, act) {
+    if (act === "relu") return z > 0 ? 1.0 : 0.0;
+    if (act === "tanh") return 1.0 - a * a;
+    return a * (1.0 - a);
+  }
+
+  function buildNetwork(preserveOld) {
+    const sizes = [NUM_IN, ...hiddenConfigs.map(c => c.size), NUM_OUT];
+    const acts  = ["input", ...hiddenConfigs.map(c => c.act), "sigmoid"];
+    const L = sizes.length - 1;
+    const old = net;
+    const W = [], b = [], z = [], a = [], dW = [], db = [], dz = [], da = [];
+    for (let l = 0; l <= L; l++) {
+      a[l] = new Float64Array(sizes[l]); da[l] = new Float64Array(sizes[l]);
+      if (l === 0) continue;
+      const nin = sizes[l - 1], nout = sizes[l];
+      const scale = (acts[l] === "relu") ? Math.sqrt(3.0 / nin) : Math.sqrt(6.0 / (nin + nout));
+      W[l] = Array.from({length: nout}, () => new Float64Array(nin));
+      dW[l] = Array.from({length: nout}, () => new Float64Array(nin));
+      b[l] = new Float64Array(nout); db[l] = new Float64Array(nout);
+      z[l] = new Float64Array(nout); dz[l] = new Float64Array(nout);
+      for (let i = 0; i < nout; i++) {
+        b[l][i] = (acts[l] === "relu") ? 0.05 : 0.0;
+        for (let j = 0; j < nin; j++) {
+          W[l][i][j] = (preserveOld && old && l <= old.L && i < old.W[l].length && j < old.W[l][i].length)
+            ? old.W[l][i][j] : randR(-scale, scale);
+        }
+        if (preserveOld && old && l <= old.L && i < old.b[l].length) b[l][i] = old.b[l][i];
+      }
+    }
+    net = { L, sizes, acts, W, b, z, a, dW, db, dz, da, loss: 0 };
+    sel.layer = clamp(sel.layer, 1, L);
+    sel.i = clamp(sel.i, 0, sizes[sel.layer] - 1);
+    sel.j = clamp(sel.j, 0, sizes[sel.layer - 1] - 1);
+    if (sel.layer === 1) selInputP = sel.j;
+  }
+
+  function forward() {
+    net.a[0].set(inputX);
+    for (let l = 1; l <= net.L; l++) {
+      const nin = net.sizes[l - 1], nout = net.sizes[l], act = net.acts[l];
+      for (let i = 0; i < nout; i++) {
+        let s = net.b[l][i];
+        const wi = net.W[l][i], ap = net.a[l - 1];
+        for (let j = 0; j < nin; j++) s += wi[j] * ap[j];
+        net.z[l][i] = s; net.a[l][i] = actFn(s, act);
+      }
+    }
+    let loss = 0, eps = 1e-7;
+    const outA = net.a[net.L];
+    for (let k = 0; k < NUM_OUT; k++) {
+      const yk = clamp(outA[k], eps, 1 - eps);
+      loss += -(targetVec[k] * Math.log(yk) + (1 - targetVec[k]) * Math.log(1 - yk));
+    }
+    net.loss = loss;
+  }
+
+  function backward() {
+    const L = net.L;
+    for (let k = 0; k < NUM_OUT; k++) {
+      const y = net.a[L][k], denom = y * (1 - y);
+      net.da[L][k] = denom > 1e-6 ? (y - targetVec[k]) / denom : 0;
+      const dz = y - targetVec[k];
+      net.dz[L][k] = dz; net.db[L][k] = dz;
+      const ap = net.a[L - 1], nin = net.sizes[L - 1];
+      for (let j = 0; j < nin; j++) net.dW[L][k][j] = dz * ap[j];
+    }
+    for (let l = L - 1; l >= 1; l--) {
+      const nout = net.sizes[l], nin = net.sizes[l - 1], nnext = net.sizes[l + 1], act = net.acts[l];
+      for (let i = 0; i < nout; i++) {
+        let da = 0;
+        for (let k = 0; k < nnext; k++) da += net.dz[l + 1][k] * net.W[l + 1][k][i];
+        net.da[l][i] = da;
+        const dz = da * actDeriv(net.z[l][i], net.a[l][i], act);
+        net.dz[l][i] = dz; net.db[l][i] = dz;
+        const ap = net.a[l - 1];
+        for (let j = 0; j < nin; j++) net.dW[l][i][j] = dz * ap[j];
+      }
+    }
+  }
+
+  function updateWeights() {
+    for (let l = 1; l <= net.L; l++) {
+      const nout = net.sizes[l], nin = net.sizes[l - 1];
+      for (let i = 0; i < nout; i++) {
+        net.b[l][i] = clamp(net.b[l][i] - lr * clamp(net.db[l][i], -4, 4), -10, 10);
+        for (let j = 0; j < nin; j++) {
+          net.W[l][i][j] = clamp(net.W[l][i][j] - lr * clamp(net.dW[l][i][j], -4, 4), -10, 10);
+        }
+      }
+    }
+  }
+
+  /* 重み一括保存 (JSONダウンロード) */
+  function saveWeightsToFile() {
+    const data = {
+      version: 1,
+      hiddenConfigs: hiddenConfigs.map(c => ({ size: c.size, act: c.act })),
+      lrIdx: lrIdx,
+      stepCount: stepCount,
+      lossHist: lossHist.slice(),
+      W: net.W.map(layer => layer ? layer.map(row => Array.from(row)) : null),
+      b: net.b.map(layer => layer ? Array.from(layer) : null)
+    };
+    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `digit_ai_weights_${net.sizes.join("-")}_step${stepCount}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`💾 重みと構造 (${net.sizes.join("→")}) を保存しました！`);
+  }
+
+  /* 重み一括読み込み (JSONファイル復元) */
+  function loadWeightsFromText(text) {
+    try {
+      const data = JSON.parse(text);
+      if (!data || !Array.isArray(data.hiddenConfigs) || !Array.isArray(data.W) || !Array.isArray(data.b)) {
+        alert("正しい重みファイル(.json)ではありません。");
+        return;
+      }
+      if (data.hiddenConfigs.length > 4) {
+        alert("隠れ層の数が上限(4層)を超えています。");
+        return;
+      }
+      hiddenConfigs = data.hiddenConfigs.map(c => ({
+        size: clamp(parseInt(c.size, 10) || 8, 2, 16),
+        act: (c.act === "relu" || c.act === "tanh" || c.act === "sigmoid") ? c.act : "sigmoid"
+      }));
+      buildNetwork(false);
+
+      for (let l = 1; l <= net.L; l++) {
+        if (!Array.isArray(data.W[l]) || !Array.isArray(data.b[l])) {
+          throw new Error("層データの不足");
+        }
+        for (let i = 0; i < net.sizes[l]; i++) {
+          net.b[l][i] = clamp(Number(data.b[l][i]) || 0, -10, 10);
+          for (let j = 0; j < net.sizes[l - 1]; j++) {
+            net.W[l][i][j] = clamp(Number(data.W[l][i][j]) || 0, -10, 10);
+          }
+        }
+      }
+
+      if (typeof data.lrIdx === "number" && data.lrIdx >= 0 && data.lrIdx < LR_CHOICES.length) {
+        lrIdx = data.lrIdx;
+        lr = LR_CHOICES[lrIdx];
+        document.getElementById("btnLr").textContent = `学習率 η=${lr.toFixed(2)}`;
+      }
+      stepCount = (typeof data.stepCount === "number") ? data.stepCount : 0;
+      forward();
+      backward();
+      lossHist = Array.isArray(data.lossHist) && data.lossHist.length > 0 ? data.lossHist.slice(-160) : [net.loss];
+
+      syncWBInputs();
+      renderLayerControls();
+      renderAll();
+      showToast(`📂 重みを読み込みました！ (${net.sizes.join("→")}, 更新回数: ${stepCount})`);
+    } catch (err) {
+      alert("重みファイルの読み込みに失敗しました: " + err.message);
+    }
+  }
+
+  function setTarget(d) {
+    targetCls = d;
+    for (let k = 0; k < NUM_OUT; k++) targetVec[k] = (k === d) ? 1 : 0;
+    document.querySelectorAll("#tgtBtns .btn").forEach((b, idx) => b.classList.toggle("primary", idx === d));
+  }
+
+  function loadDigit(d, jitter) {
+    const src = (d === 4 && jitter && Math.random() < 0.5) ? OPEN4 : DIGITS[d];
+    const dr = jitter ? (Math.floor(Math.random() * 3) - 1) : 0;
+    const dc = jitter ? (Math.floor(Math.random() * 3) - 1) : 0;
+    const blur = Array.from({length: 16}, () => new Float64Array(16));
+    for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
+      let sr = r - dr, sc = c - dc;
+      blur[r][c] = (sr >= 0 && sr < 16 && sc >= 0 && sc < 16 && src[sr][sc] === '#') ? 1 : 0;
+    }
+    const doBlur = jitter && Math.random() < 0.5;
+    for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
+      let v = blur[r][c];
+      if (doBlur && v < 0.5) {
+        let near = (r > 0 && blur[r-1][c] > 0.5) + (r < 15 && blur[r+1][c] > 0.5) +
+                   (c > 0 && blur[r][c-1] > 0.5) + (c < 15 && blur[r][c+1] > 0.5);
+        v = clamp(near * 0.16, 0, 0.7);
+      }
+      if (jitter) v = clamp(v + randR(-0.05, 0.05), 0, 1);
+      inputX[r * 16 + c] = v;
+    }
+    setTarget(d);
+    forward(); backward();
+  }
+
+  function recordLoss(l) {
+    lossHist.push(l);
+    if (lossHist.length > 160) lossHist.shift();
+  }
+
+  const patDiv = document.getElementById("patBtns"), tgtDiv = document.getElementById("tgtBtns"), probDiv = document.getElementById("probBars");
+  for (let d = 0; d < 10; d++) {
+    const bp = document.createElement("button"); bp.className = "btn"; bp.textContent = d;
+    bp.onclick = () => { loadDigit(d, false); renderAll(); };
+    patDiv.appendChild(bp);
+
+    const bt = document.createElement("button"); bt.className = "btn"; bt.textContent = d;
+    bt.onclick = () => { setTarget(d); forward(); backward(); renderAll(); };
+    tgtDiv.appendChild(bt);
+
+    const pr = document.createElement("div"); pr.className = "prob-row"; pr.id = "prob_" + d;
+    pr.innerHTML = `<span style="width:16px">${d}:</span><div class="prob-bar-bg"><div class="prob-bar-fg" style="width:0%"></div></div><span style="width:46px;text-align:right">0.0%</span>`;
+    probDiv.appendChild(pr);
+  }
+
+  function renderLayerControls() {
+    document.getElementById("lblNumHidden").textContent = `${hiddenConfigs.length} 層`;
+    document.getElementById("netTitle").textContent = `2. ネットワーク (${net.sizes.join(" → ")})`;
+    document.getElementById("bigNetTitle").textContent = `🔍 ネットワーク拡大表示 (${net.sizes.join(" → ")})`;
+    const chips = document.getElementById("layerChips");
+    chips.innerHTML = "";
+    if (hiddenConfigs.length === 0) {
+      chips.innerHTML = `<span style="font-size:11.5px; color:#64748b;">隠れ層なし（入力256 → 出力10 の単層ネットワーク）</span>`;
+      return;
+    }
+    hiddenConfigs.forEach((cfg, idx) => {
+      const l = idx + 1;
+      const div = document.createElement("div");
+      div.className = "layer-chip" + (sel.layer === l ? " active" : "");
+      div.innerHTML = `
+        <b>隠れ層${l}:</b>
+        <button class="btn sm" data-act="dec">-</button>
+        <span style="min-width:26px;text-align:center;font-weight:bold;">${cfg.size}個</span>
+        <button class="btn sm" data-act="inc">+</button>
+        <select>
+          <option value="sigmoid" ${cfg.act==="sigmoid"?"selected":""}>Sigmoid</option>
+          <option value="relu" ${cfg.act==="relu"?"selected":""}>ReLU</option>
+          <option value="tanh" ${cfg.act==="tanh"?"selected":""}>Tanh</option>
+        </select>
+      `;
+      div.querySelector('[data-act="dec"]').onclick = () => {
+        if (cfg.size > 2) { cfg.size--; buildNetwork(true); forward(); backward(); syncWBInputs(); renderLayerControls(); renderAll(); }
+      };
+      div.querySelector('[data-act="inc"]').onclick = () => {
+        if (cfg.size < 16) { cfg.size++; buildNetwork(true); forward(); backward(); syncWBInputs(); renderLayerControls(); renderAll(); }
+      };
+      div.querySelector("select").onchange = e => {
+        cfg.act = e.target.value; forward(); backward(); renderLayerControls(); renderAll();
+      };
+      chips.appendChild(div);
+    });
+  }
+
+  function heatColor(w) {
+    const m = clamp(Math.abs(w) / 0.8, 0, 1);
+    return w >= 0 ? `rgb(255,${255 - m*200|0},${255 - m*200|0})` : `rgb(${255 - m*205|0},${255 - m*145|0},255)`;
+  }
+  function lineColor(w, alpha) {
+    if (Math.abs(w) < 0.04) return `rgba(203,213,225,${alpha})`;
+    const m = clamp(Math.abs(w) / 1.5, 0.25, 1);
+    return w > 0 ? `rgba(${185+55*m|0},${120-90*m|0},${120-90*m|0},${alpha})` : `rgba(${120-90*m|0},${140-65*m|0},${190+55*m|0},${alpha})`;
+  }
+
+  function renderDrawCanvas() {
+    const ctx = document.getElementById("drawCanvas").getContext("2d");
+    const cs = 17;
+    ctx.clearRect(0, 0, 272, 272);
+    const selR = (selInputP / 16) | 0, selC = selInputP % 16;
+    for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
+      const v = inputX[r * 16 + c], g = ((1 - v) * 255) | 0;
+      ctx.fillStyle = `rgb(${g},${g},${g})`; ctx.fillRect(c * cs, r * cs, cs, cs);
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1; ctx.strokeRect(c * cs, r * cs, cs, cs);
+    }
+    ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2.5;
+    ctx.strokeRect(selC * cs + 1, selR * cs + 1, cs - 2, cs - 2);
+    document.getElementById("selPixelInfo").textContent =
+      `選択中の入力ノード: X${selInputP} (行${selR}, 列${selC}) = ${inputX[selInputP].toFixed(2)}`;
+  }
+
+  function computePositionsFor(canvas) {
+    const cols = net.L + 1, xLeft = 50, xRight = canvas.width - 58;
+    const yTop = 38, yBot = canvas.height - 18, spanY = yBot - yTop;
+    const pos = [];
+    for (let l = 0; l < cols; l++) {
+      const x = (cols === 1) ? xLeft : xLeft + (l * (xRight - xLeft)) / (cols - 1);
+      const n = net.sizes[l], arr = [];
+      for (let i = 0; i < n; i++) {
+        const y = (n === 1) ? (yTop + spanY / 2) : yTop + (i * spanY) / (n - 1);
+        arr.push({ x, y });
+      }
+      pos.push(arr);
+    }
+    return pos;
+  }
+
+  function drawNetworkOnCanvas(canvas, isBig) {
+    const ctx = canvas.getContext("2d");
+    const pos = computePositionsFor(canvas);
+    const scale = isBig ? 1.45 : 1.0;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (let l = 1; l <= net.L; l++) {
+      const nin = net.sizes[l - 1], nout = net.sizes[l], isFromInput = (l === 1);
+      for (let i = 0; i < nout; i++) {
+        for (let j = 0; j < nin; j++) {
+          const w = net.W[l][i][j];
+          const isSel = (sel.layer === l && sel.i === i && sel.j === j && sel.mode === "weight");
+          const isNodeRel = (sel.layer === l && sel.i === i && sel.mode === "node");
+          if (isFromInput && !isSel) {
+            const actStrong = net.a[0][j] > 0.15 && Math.abs(w) > 0.16;
+            if (!isNodeRel && !actStrong) continue;
+            if (!isNodeRel && !isBig && (j % 2 !== 0)) continue;
+          }
+          const p1 = pos[l - 1][j], p2 = pos[l][i];
+          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y);
+          if (isSel) {
+            ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 4 * scale;
+          } else if (isFromInput) {
+            ctx.strokeStyle = lineColor(w, isNodeRel ? 0.55 : 0.25);
+            ctx.lineWidth = (isNodeRel ? 1.5 : 1) * scale;
+          } else {
+            ctx.strokeStyle = lineColor(w, 0.9);
+            ctx.lineWidth = clamp(0.8 + Math.abs(w) * 1.5, 0.8, 4.5) * scale;
+          }
+          ctx.stroke();
+
+          if (!isFromInput && Math.abs(w * net.a[l - 1][j]) > 0.30) {
+            const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+            ctx.fillStyle = (w * net.a[l - 1][j] > 0) ? "#fb923c" : "#38bdf8";
+            ctx.beginPath(); ctx.arc(mx, my, 2.5 * scale, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+    }
+
+    ctx.fillStyle = "#334155"; ctx.font = `bold ${isBig?14:11.5}px sans-serif`; ctx.textAlign = "center";
+    ctx.fillText("入力層(256)", pos[0][0].x, 20);
+    const barW = isBig ? 18 : 14, barX = pos[0][0].x - barW / 2;
+    const stepH = (pos[0][NUM_IN - 1].y - pos[0][0].y) / NUM_IN;
+    for (let p = 0; p < NUM_IN; p++) {
+      const py = pos[0][p].y, v = inputX[p], g = ((1 - v) * 245) | 0;
+      ctx.fillStyle = v > 0.05 ? `rgb(${g},${g},${g})` : "#e2e8f0";
+      ctx.fillRect(barX, py - stepH * 0.5, barW, Math.max(1.5, stepH + 0.5));
+    }
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1;
+    ctx.strokeRect(barX, pos[0][0].y - 1, barW, pos[0][NUM_IN - 1].y - pos[0][0].y + 2);
+
+    {
+      const py = pos[0][selInputP].y;
+      ctx.fillStyle = "#f59e0b";
+      ctx.beginPath(); ctx.moveTo(barX - 8, py - 5); ctx.lineTo(barX - 1, py); ctx.lineTo(barX - 8, py + 5); ctx.fill();
+      ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2;
+      ctx.strokeRect(barX - 2, py - 2, barW + 4, 4);
+      ctx.font = `bold ${isBig?12:10}px sans-serif`; ctx.textAlign = "right";
+      ctx.fillText(`X${selInputP}`, barX - 9, py + 4);
+    }
+
+    for (let l = 1; l < net.L; l++) {
+      const n = net.sizes[l];
+      const rad = (n >= 12 ? 11 : (n >= 9 ? 13 : 15)) * (isBig ? 1.45 : 1.0);
+      ctx.fillStyle = "#334155"; ctx.font = `bold ${isBig?14:11.5}px sans-serif`; ctx.textAlign = "center";
+      ctx.fillText(`隠れ${l}(${n})`, pos[l][0].x, 15);
+      ctx.font = `${isBig?12:10}px sans-serif`; ctx.fillStyle = "#64748b";
+      ctx.fillText(net.acts[l], pos[l][0].x, 28);
+      for (let i = 0; i < n; i++) {
+        const pt = pos[l][i], a = net.a[l][i];
+        const norm = clamp(Math.abs(a) / (net.acts[l] === "relu" ? 2.5 : 1.0), 0, 1);
+        const isSel = (sel.layer === l && sel.i === i);
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
+        ctx.fillStyle = `rgb(255,${248 - norm * 120 | 0},${235 - norm * 185 | 0})`; ctx.fill();
+        ctx.strokeStyle = isSel ? "#f59e0b" : "#ea580c"; ctx.lineWidth = (isSel ? 3 : 2) * (isBig ? 1.2 : 1); ctx.stroke();
+        ctx.fillStyle = "#0f172a"; ctx.font = `${isBig ? 12 : (rad <= 11 ? 8.5 : 9.5)}px sans-serif`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(a.toFixed(2), pt.x, pt.y);
+      }
+    }
+
+    {
+      const L = net.L, rad = 15 * (isBig ? 1.45 : 1.0);
+      ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#334155"; ctx.font = `bold ${isBig?14:11.5}px sans-serif`;
+      ctx.fillText("出力層(10)", pos[L][0].x, 18);
+      for (let k = 0; k < NUM_OUT; k++) {
+        const pt = pos[L][k], y = net.a[L][k], isSel = (sel.layer === L && sel.i === k);
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
+        ctx.fillStyle = `rgb(${245 - y*195|0},${248 - y*135|0},255)`; ctx.fill();
+        ctx.strokeStyle = isSel ? "#f59e0b" : "#2563eb"; ctx.lineWidth = (isSel ? 3 : 2) * (isBig ? 1.2 : 1); ctx.stroke();
+        ctx.fillStyle = y > 0.55 ? "#fff" : "#0f172a"; ctx.font = `${isBig ? 12 : 9.5}px sans-serif`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(y.toFixed(2), pt.x, pt.y);
+        ctx.textAlign = "left"; ctx.font = `bold ${isBig?16:13}px sans-serif`;
+        ctx.fillStyle = k === targetCls ? "#16a34a" : "#334155";
+        ctx.fillText(k + (k === targetCls ? "★" : ""), pt.x + rad + 5, pt.y);
+      }
+    }
+    ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  }
+
+  function handleNetClick(canvas, ev, isBig) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (ev.clientY - rect.top) * (canvas.height / rect.height);
+    const pos = computePositionsFor(canvas);
+    const hitR = isBig ? 26 : 17;
+
+    const inX = pos[0][0].x;
+    if (Math.abs(x - inX) <= (isBig ? 20 : 14) && y >= pos[0][0].y - 6 && y <= pos[0][NUM_IN - 1].y + 6) {
+      const t = clamp((y - pos[0][0].y) / (pos[0][NUM_IN - 1].y - pos[0][0].y), 0, 1);
+      selInputP = Math.round(t * (NUM_IN - 1));
+      sel.layer = 1; sel.j = selInputP; sel.mode = "weight";
+      sel.i = clamp(sel.i, 0, net.sizes[1] - 1);
+      syncWBInputs(); renderLayerControls(); renderAll(); return;
+    }
+    for (let l = 1; l <= net.L; l++) {
+      for (let i = 0; i < net.sizes[l]; i++) {
+        if (Math.hypot(x - pos[l][i].x, y - pos[l][i].y) <= hitR) {
+          sel.layer = l; sel.i = i; sel.mode = "node";
+          sel.j = clamp(sel.j, 0, net.sizes[l - 1] - 1);
+          if (l === 1) selInputP = sel.j;
+          syncWBInputs(); renderLayerControls(); renderAll(); return;
+        }
+      }
+    }
+    let bestD = isBig ? 10 : 7, bl = -1, bi = -1, bj = -1;
+    for (let l = 1; l <= net.L; l++) {
+      for (let i = 0; i < net.sizes[l]; i++) {
+        for (let j = 0; j < net.sizes[l - 1]; j++) {
+          if (l === 1 && !(inputX[j] > 0.15 && Math.abs(net.W[1][i][j]) > 0.16)) continue;
+          const p1 = pos[l - 1][j], p2 = pos[l][i];
+          const dx = p2.x - p1.x, dy = p2.y - p1.y, len2 = dx*dx + dy*dy;
+          const t = len2 < 1e-6 ? 0 : clamp(((x-p1.x)*dx + (y-p1.y)*dy) / len2, 0, 1);
+          const d = Math.hypot(x - (p1.x + t*dx), y - (p1.y + t*dy));
+          if (d < bestD) { bestD = d; bl = l; bi = i; bj = j; }
+        }
+      }
+    }
+    if (bl >= 1) {
+      sel.layer = bl; sel.i = bi; sel.j = bj; sel.mode = "weight";
+      if (bl === 1) selInputP = bj;
+      syncWBInputs(); renderLayerControls(); renderAll();
+    }
+  }
+
+  function renderActAndDerivGraphs() {
+    const l = sel.layer, idx = sel.i, act = net.acts[l];
+    const zCur = net.z[l][idx], aCur = net.a[l][idx];
+    const dCur = actDeriv(zCur, aCur, act);
+    const layerName = (l === net.L) ? `出力層 O${idx}` : `隠れ層${l} H${idx}`;
+
+    {
+      const ac = document.getElementById("actCanvas"), ctx = ac.getContext("2d");
+      ctx.clearRect(0, 0, ac.width, ac.height);
+      const yMin = (act === "tanh") ? -1.15 : -0.12, yMax = (act === "relu") ? 4.0 : 1.15;
+      const mapX = z => ((z + 5) / 10) * ac.width;
+      const mapY = v => ac.height - ((v - yMin) / (yMax - yMin)) * ac.height;
+
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(mapX(0), 0); ctx.lineTo(mapX(0), ac.height);
+      ctx.moveTo(0, mapY(0)); ctx.lineTo(ac.width, mapY(0)); ctx.stroke();
+
+      ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (let s = 0; s <= 60; s++) {
+        const z = -5 + (10 * s) / 60, y = actFn(z, act);
+        s === 0 ? ctx.moveTo(mapX(z), mapY(y)) : ctx.lineTo(mapX(z), mapY(y));
+      }
+      ctx.stroke();
+
+      const zc = clamp(zCur, -5, 5);
+      ctx.fillStyle = "#dc2626"; ctx.beginPath();
+      ctx.arc(mapX(zc), mapY(clamp(aCur, yMin, yMax)), 5, 0, Math.PI * 2); ctx.fill();
+
+      document.getElementById("actGraphTitle").textContent = `活性化関数 ${act.toUpperCase()} (${layerName})`;
+      document.getElementById("actGraphInfo").innerHTML =
+        `<span style="color:#2563eb;font-weight:bold;">■ 関数そのものの形</span><br>` +
+        `● いまの点: 入力=${zCur.toFixed(2)} → 出力=<b>${aCur.toFixed(2)}</b>`;
+    }
+
+    {
+      const dc = document.getElementById("derivCanvas"), ctx = dc.getContext("2d");
+      ctx.clearRect(0, 0, dc.width, dc.height);
+      const yMin = -0.05;
+      const yMax = (act === "sigmoid") ? 0.32 : 1.18;
+      const mapX = z => ((z + 5) / 10) * dc.width;
+      const mapY = v => dc.height - ((v - yMin) / (yMax - yMin)) * dc.height;
+
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(mapX(0), 0); ctx.lineTo(mapX(0), dc.height);
+      ctx.moveTo(0, mapY(0)); ctx.lineTo(dc.width, mapY(0)); ctx.stroke();
+
+      ctx.fillStyle = "#64748b"; ctx.font = "9.5px sans-serif";
+      ctx.fillText(act === "sigmoid" ? "0.25" : "1.0", 3, mapY(act === "sigmoid" ? 0.25 : 1.0) + 9);
+      ctx.fillText("0", 3, mapY(0) - 3);
+
+      ctx.strokeStyle = "#16a34a"; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (let s = 0; s <= 80; s++) {
+        const z = -5 + (10 * s) / 80;
+        const a = actFn(z, act);
+        const dv = actDeriv(z, a, act);
+        s === 0 ? ctx.moveTo(mapX(z), mapY(dv)) : ctx.lineTo(mapX(z), mapY(dv));
+      }
+      ctx.stroke();
+
+      const zc = clamp(zCur, -5, 5);
+      ctx.fillStyle = "#dc2626"; ctx.beginPath();
+      ctx.arc(mapX(zc), mapY(dCur), 5, 0, Math.PI * 2); ctx.fill();
+
+      document.getElementById("derivGraphTitle").textContent = `微分のグラフ (坂の傾き)`;
+      document.getElementById("derivGraphInfo").innerHTML =
+        `<span style="color:#15803d;font-weight:bold;">■ 場所ごとの傾きの大きさ</span><br>` +
+        `● いまの場所の傾き = <b>${dCur.toFixed(3)}</b>`;
+    }
+
+    const ec = document.getElementById("eyeCanvas").getContext("2d");
+    const targetNode = (sel.layer === 1) ? sel.i : 0;
+    document.getElementById("eyeLabel").textContent = (net.L === 1) ? `出力 O${targetNode} の目` : `隠れ1 H${targetNode} の目`;
+    for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
+      ec.fillStyle = heatColor(net.W[1][targetNode][r * 16 + c]); ec.fillRect(c * 5, r * 5, 5, 5);
+    }
+  }
+
+  function evalLossAtWB(wTest, bTest) {
+    const l = sel.layer, i = sel.i, j = sel.j;
+    const zBase = net.z[l][i] - net.W[l][i][j] * net.a[l - 1][j] - net.b[l][i];
+    const tmpA = net.a.map(arr => new Float64Array(arr));
+    const tmpZ = net.z.map(arr => arr ? new Float64Array(arr) : null);
+
+    tmpZ[l][i] = zBase + wTest * net.a[l - 1][j] + bTest;
+    tmpA[l][i] = actFn(tmpZ[l][i], net.acts[l]);
+
+    for (let ll = l + 1; ll <= net.L; ll++) {
+      const nin = net.sizes[ll - 1], nout = net.sizes[ll], act = net.acts[ll];
+      for (let ii = 0; ii < nout; ii++) {
+        let s = net.b[ll][ii];
+        const wi = net.W[ll][ii], ap = tmpA[ll - 1];
+        for (let jj = 0; jj < nin; jj++) s += wi[jj] * ap[jj];
+        tmpZ[ll][ii] = s; tmpA[ll][ii] = actFn(s, act);
+      }
+    }
+    let loss = 0, eps = 1e-7;
+    const outA = tmpA[net.L];
+    for (let k = 0; k < NUM_OUT; k++) {
+      const yk = clamp(outA[k], eps, 1 - eps);
+      loss += -(targetVec[k] * Math.log(yk) + (1 - targetVec[k]) * Math.log(1 - yk));
+    }
+    return loss;
+  }
+
+  function project3D(x, y, z, cx, cy, scale) {
+    const cy1 = Math.cos(rotY), sy1 = Math.sin(rotY);
+    const x1 = x * cy1 - y * sy1;
+    const y1 = x * sy1 + y * cy1;
+    const cx1 = Math.cos(rotX), sx1 = Math.sin(rotX);
+    const y2 = y1 * cx1 - z * sx1;
+    const z2 = y1 * sx1 + z * cx1;
+    return { sx: cx + x1 * scale, sy: cy - z2 * scale, depth: y2 };
+  }
+
+  function render3DGraph() {
+    if (!graph3dOpen) return;
+    const c = document.getElementById("graph3dCanvas"), ctx = c.getContext("2d");
+    const l = sel.layer, i = sel.i, j = sel.j;
+    const wCur = net.W[l][i][j], bCur = net.b[l][i];
+    const N = 16, span = 3.0;
+
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, c.width, c.height);
+
+    const grid = [];
+    let minL = 1e9, maxL = -1e9;
+    for (let gw = 0; gw <= N; gw++) {
+      grid[gw] = [];
+      for (let gb = 0; gb <= N; gb++) {
+        const w = wCur - span + (2 * span * gw) / N;
+        const b = bCur - span + (2 * span * gb) / N;
+        const loss = evalLossAtWB(w, b);
+        if (loss < minL) minL = loss;
+        if (loss > maxL) maxL = loss;
+        grid[gw][gb] = { nx: (gw / N) * 2 - 1, ny: (gb / N) * 2 - 1, loss };
+      }
+    }
+    const lRange = Math.max(0.5, maxL - minL);
+    const toNZ = loss => ((loss - minL) / lRange) * 1.4 - 0.5;
+    const cx = c.width / 2, cy = c.height * 0.56, scale = 175;
+
+    const quads = [];
+    for (let gw = 0; gw < N; gw++) {
+      for (let gb = 0; gb < N; gb++) {
+        const pts = [grid[gw][gb], grid[gw+1][gb], grid[gw+1][gb+1], grid[gw][gb+1]];
+        const avgL = (pts[0].loss + pts[1].loss + pts[2].loss + pts[3].loss) / 4;
+        const p2d = pts.map(p => project3D(p.nx, p.ny, toNZ(p.loss), cx, cy, scale));
+        const avgD = (p2d[0].depth + p2d[1].depth + p2d[2].depth + p2d[3].depth) / 4;
+        quads.push({ p2d, avgD, ratio: clamp((avgL - minL) / lRange, 0, 1) });
+      }
+    }
+    quads.sort((a, b) => a.avgD - b.avgD);
+
+    quads.forEach(q => {
+      const t = q.ratio;
+      const r = t < 0.5 ? (t * 2 * 230) | 0 : 230;
+      const g = t < 0.5 ? (130 + t * 200) | 0 : (230 - (t - 0.5) * 2 * 180) | 0;
+      const b = t < 0.5 ? (245 - t * 2 * 200) | 0 : 45;
+      ctx.fillStyle = `rgba(${r},${g},${b},0.88)`;
+      ctx.strokeStyle = "rgba(15,23,42,0.38)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      q.p2d.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.sx, pt.sy) : ctx.lineTo(pt.sx, pt.sy));
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
+
+    ctx.fillStyle = "#94a3b8"; ctx.font = "bold 12px sans-serif";
+    const axW = project3D(1.18, -1.05, -0.5, cx, cy, scale);
+    const axB = project3D(-1.05, 1.18, -0.5, cx, cy, scale);
+    const axL = project3D(-1.05, -1.05, 1.05, cx, cy, scale);
+    ctx.fillText("w (重み) →", axW.sx, axW.sy);
+    ctx.fillText("b (バイアス) →", axB.sx, axB.sy);
+    ctx.fillText("↑ Loss (誤差の高さ)", axL.sx, axL.sy);
+
+    const pCur = project3D(0, 0, toNZ(net.loss), cx, cy, scale);
+    const gw = net.dW[l][i][j], gb = net.db[l][i], gLen = Math.hypot(gw, gb);
+    if (gLen > 1e-4) {
+      const stepScale = 0.45 / Math.max(gLen, 0.3);
+      const nx = clamp(-gw * stepScale, -0.8, 0.8), ny = clamp(-gb * stepScale, -0.8, 0.8);
+      const nextL = evalLossAtWB(wCur + (nx * span), bCur + (ny * span));
+      const pNext = project3D(nx, ny, toNZ(nextL) + 0.04, cx, cy, scale);
+      ctx.strokeStyle = "#facc15"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(pCur.sx, pCur.sy); ctx.lineTo(pNext.sx, pNext.sy); ctx.stroke();
+      ctx.fillStyle = "#facc15"; ctx.beginPath(); ctx.arc(pNext.sx, pNext.sy, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(pCur.sx, pCur.sy, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    document.getElementById("info3dCoords").textContent =
+      `現在: w=${wCur.toFixed(3)}, b=${bCur.toFixed(3)}, Loss=${net.loss.toFixed(4)} (谷底=${minL.toFixed(4)})`;
+  }
+
+  function renderLossGraph() {
+    const lc = document.getElementById("lossCanvas"), ctx = lc.getContext("2d");
+    const padL = 42, padR = 10, padT = 10, padB = 14, pw = lc.width - padL - padR, ph = lc.height - padT - padB;
+    ctx.clearRect(0, 0, lc.width, lc.height);
+    const maxL = Math.max(0.5, ...lossHist) * 1.1;
+    ctx.font = "10px sans-serif"; ctx.fillStyle = "#64748b"; ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const gy = padT + ph - (i * ph) / 4;
+      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + pw, gy); ctx.stroke();
+      ctx.fillText(((maxL * i) / 4).toFixed(2), 4, gy + 3);
+    }
+    if (lossHist.length === 1) {
+      const py = padT + ph - clamp(lossHist[0] / maxL, 0, 1) * ph;
+      ctx.fillStyle = "#dc2626"; ctx.beginPath(); ctx.arc(padL + 8, py, 4, 0, Math.PI * 2); ctx.fill();
+    } else if (lossHist.length >= 2) {
+      ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 2; ctx.beginPath();
+      let lx = 0, ly = 0;
+      lossHist.forEach((l, i) => {
+        const px = padL + (i * pw) / (lossHist.length - 1);
+        const py = padT + ph - clamp(l / maxL, 0, 1) * ph;
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+        lx = px; ly = py;
+      });
+      ctx.stroke();
+      ctx.fillStyle = "#dc2626"; ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    document.getElementById("lossTitle").textContent = `4. 誤差 (Loss) の推移グラフ [現在: ${net.loss.toFixed(4)}]`;
+  }
+
+  function layerNodeLabel(l, idx) {
+    if (l === 0) return `X${idx}`;
+    if (l === net.L) return `O${idx}`;
+    return `L${l}H${idx}`;
+  }
+
+  function syncWBInputs() {
+    const l = sel.layer, i = sel.i, j = sel.j;
+    const postName = layerNodeLabel(l, i), preName = layerNodeLabel(l - 1, j);
+    document.getElementById("lblW").textContent = `重み W[${postName}←${preName}]`;
+    document.getElementById("lblB").textContent = `バイアス b[${postName}]`;
+    document.getElementById("inpW").value = net.W[l][i][j].toFixed(4);
+    document.getElementById("inpB").value = net.b[l][i].toFixed(4);
+  }
+
+  function renderInfoCards() {
+    const l = sel.layer, i = sel.i, j = sel.j;
+    const postName = layerNodeLabel(l, i), preName = layerNodeLabel(l - 1, j);
+    const w = net.W[l][i][j], aPrev = net.a[l - 1][j], z = net.z[l][i], a = net.a[l][i], gw = net.dW[l][i][j];
+    const wn = clamp(w - lr * clamp(gw, -4, 4), -10, 10);
+    const delta = wn - w;
+
+    document.getElementById("c1h").textContent = `① 今の信号の流れ [${postName} ← ${preName}]`;
+    document.getElementById("c1b").textContent =
+      `・前のノード(${preName})の強さ: ${aPrev.toFixed(3)}  ×  重み w: ${w.toFixed(3)} = ${(w*aPrev)>=0?"+":""}${(w*aPrev).toFixed(3)}\n` +
+      `・ノード ${postName} の合計入力 z = ${z.toFixed(3)}  →  活性化関数(${net.acts[l]})後の出力 = ${a.toFixed(4)}`;
+
+    document.getElementById("c2h").textContent = `② いまの誤差 (Loss)  [正解に設定した数字: ${targetCls}]`;
+    if (l === net.L) {
+      const t = targetVec[i];
+      const msg = (t > 0.5)
+        ? (a > 0.8 ? "正解にかなり近い出力です！" : "目標(1.0)に近づけるため、もっと出力を増やしたい状態です。")
+        : (a < 0.2 ? "しっかり低く抑えられています！" : "正解以外の数字なのに反応しているので、出力を下げたい状態です。");
+      document.getElementById("c2b").textContent =
+        `全体の誤差 Loss = ${net.loss.toFixed(4)}\n` +
+        `ノード ${postName}: 目標 ${t.toFixed(1)} に対して 今の出力 ${a.toFixed(3)} (${msg})`;
+    } else {
+      document.getElementById("c2b").textContent =
+        `全体の誤差 Loss = ${net.loss.toFixed(4)}  (この値が 0 に近づくほどAIが正解を当てられます)`;
+    }
+
+    document.getElementById("c4h").textContent = `③ 「1ステップ学習」を押したときの重み w の変化`;
+    const moveDir = Math.abs(delta) < 1e-5
+      ? "ほぼ動かない状態です。"
+      : (delta > 0 ? `誤差を下げるため、重み w を +${delta.toFixed(4)} 増やします。`
+                   : `誤差を下げるため、重み w を ${delta.toFixed(4)} 減らします。`);
+    document.getElementById("c4b").textContent =
+      `いまの重み ${w.toFixed(4)}  →  次の重み ${wn.toFixed(4)}\n${moveDir}`;
+
+    document.getElementById("bigNetInfo").textContent =
+      `選択中: W[${postName}←${preName}] = ${w.toFixed(4)}  |  バイアス b[${postName}] = ${net.b[l][i].toFixed(4)}  |  Loss = ${net.loss.toFixed(4)}`;
+
+    const eduEl = document.getElementById("eduCard");
+    eduEl.style.display = eduMode ? "block" : "none";
+    if (eduMode) {
+      eduEl.innerHTML =
+        `<b>【学習のしくみ（坂道を下るイメージ）】</b><br>` +
+        `AIは「いまの重みを少し動かしたら誤差がどう変わるか」を調べ、必ず誤差(Loss)が減る方向へ少しずつ重み w を調整します。<br>` +
+        `上の「⛰️ 3Dグラフを表示」ボタンを押すと、今の重み(w)と誤差(Loss)がどんな地形の坂道にいるか立体で見られます！`;
+    }
+  }
+
+  function renderAll() {
+    const outA = net.a[net.L];
+    let bestK = 0, bestY = -1;
+    for (let k = 0; k < NUM_OUT; k++) if (outA[k] > bestY) { bestY = outA[k]; bestK = k; }
+    document.getElementById("predTitle").textContent = `出力層の予測確信度 (AIの予想: ${bestK})`;
+    for (let k = 0; k < NUM_OUT; k++) {
+      const row = document.getElementById("prob_" + k);
+      row.classList.toggle("prob-best", k === bestK);
+      const fg = row.querySelector(".prob-bar-fg");
+      fg.style.width = `${clamp(outA[k], 0, 1) * 100}%`;
+      fg.style.background = (k === bestK) ? "#2563eb" : (k === targetCls ? "#16a34a" : "#64748b");
+      row.lastElementChild.textContent = `${(outA[k] * 100).toFixed(1)}%`;
+    }
+    document.getElementById("statusText").textContent = `Loss = ${net.loss.toFixed(4)} | 更新回数 = ${stepCount}`;
+    renderDrawCanvas();
+    drawNetworkOnCanvas(document.getElementById("netCanvas"), false);
+    if (bigNetOpen) drawNetworkOnCanvas(document.getElementById("bigNetCanvas"), true);
+    renderActAndDerivGraphs();
+    renderInfoCards();
+    renderLossGraph();
+    render3DGraph();
+  }
+
+  /* 手書きキャンバス操作 */
+  const drawC = document.getElementById("drawCanvas");
+  let drawingMode = 0;
+  function paintAt(ev, isErase) {
+    const rect = drawC.getBoundingClientRect();
+    const c = Math.floor(((ev.clientX - rect.left) / rect.width) * 16);
+    const r = Math.floor(((ev.clientY - rect.top) / rect.height) * 16);
+    if (r < 0 || r >= 16 || c < 0 || c >= 16) return;
+    if (isErase) {
+      inputX[r * 16 + c] = 0;
+      if (softBrush) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (r+dr>=0 && r+dr<16 && c+dc>=0 && c+dc<16) inputX[(r+dr)*16+(c+dc)] = clamp(inputX[(r+dr)*16+(c+dc)] - 0.35, 0, 1);
+      }
+    } else if (softBrush) {
+      inputX[r * 16 + c] = clamp(inputX[r * 16 + c] + 0.55, 0, 1);
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if ((dr || dc) && r+dr>=0 && r+dr<16 && c+dc>=0 && c+dc<16)
+          inputX[(r+dr)*16+(c+dc)] = clamp(inputX[(r+dr)*16+(c+dc)] + ((dr===0||dc===0)?0.20:0.08), 0, 1);
+      }
+    } else inputX[r * 16 + c] = 1;
+    forward(); backward(); renderAll();
+  }
+  drawC.addEventListener("contextmenu", e => e.preventDefault());
+  drawC.addEventListener("pointerdown", e => {
+    drawC.setPointerCapture(e.pointerId);
+    drawingMode = (e.button === 2 || eraserMode) ? 2 : 1;
+    paintAt(e, drawingMode === 2);
+  });
+  drawC.addEventListener("pointermove", e => { if (drawingMode) paintAt(e, drawingMode === 2); });
+  drawC.addEventListener("pointerup", () => drawingMode = 0);
+
+  document.getElementById("netCanvas").addEventListener("click", e => handleNetClick(e.currentTarget, e, false));
+  document.getElementById("bigNetCanvas").addEventListener("click", e => handleNetClick(e.currentTarget, e, true));
+
+  document.getElementById("btnOpenBigNet").onclick = () => {
+    bigNetOpen = true;
+    document.getElementById("bigNetModal").classList.add("open");
+    renderAll();
+  };
+  document.getElementById("btnCloseBigNet").onclick = () => {
+    bigNetOpen = false;
+    document.getElementById("bigNetModal").classList.remove("open");
+  };
+  document.getElementById("btnOpen3D").onclick = () => {
+    graph3dOpen = true;
+    document.getElementById("graph3dModal").classList.add("open");
+    render3DGraph();
+  };
+  document.getElementById("btnClose3D").onclick = () => {
+    graph3dOpen = false;
+    document.getElementById("graph3dModal").classList.remove("open");
+  };
+
+  /* 重み保存・読込ボタン */
+  document.getElementById("btnSaveWeights").onclick = saveWeightsToFile;
+  const fileInp = document.getElementById("fileLoadWeights");
+  document.getElementById("btnLoadWeights").onclick = () => fileInp.click();
+  fileInp.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      loadWeightsFromText(ev.target.result);
+      fileInp.value = "";
+    };
+    reader.readAsText(file, "UTF-8");
+  };
+
+  const g3dC = document.getElementById("graph3dCanvas");
+  let drag3d = false, lastX = 0, lastY = 0;
+  g3dC.addEventListener("pointerdown", e => {
+    g3dC.setPointerCapture(e.pointerId);
+    drag3d = true; lastX = e.clientX; lastY = e.clientY;
+  });
+  g3dC.addEventListener("pointermove", e => {
+    if (!drag3d) return;
+    rotY += (e.clientX - lastX) * 0.01;
+    rotX = clamp(rotX + (e.clientY - lastY) * 0.01, 0.1, 1.45);
+    lastX = e.clientX; lastY = e.clientY;
+    render3DGraph();
+  });
+  g3dC.addEventListener("pointerup", () => drag3d = false);
+
+  document.getElementById("btnLayerDec").onclick = () => {
+    if (hiddenConfigs.length > 0) {
+      hiddenConfigs.pop(); buildNetwork(true); forward(); backward(); syncWBInputs(); renderLayerControls(); renderAll();
+    }
+  };
+  document.getElementById("btnLayerInc").onclick = () => {
+    if (hiddenConfigs.length < 4) {
+      hiddenConfigs.push({ size: 6, act: "sigmoid" }); buildNetwork(true); forward(); backward(); syncWBInputs(); renderLayerControls(); renderAll();
+    }
+  };
+
+  function modWB(isBias, delta, setExact) {
+    const l = sel.layer, i = sel.i, j = sel.j;
+    let v = setExact ? parseFloat(document.getElementById(isBias ? "inpB" : "inpW").value)
+                     : ((isBias ? net.b[l][i] : net.W[l][i][j]) + delta);
+    if (!Number.isNaN(v)) {
+      v = clamp(v, -10, 10);
+      if (isBias) net.b[l][i] = v; else net.W[l][i][j] = v;
+      forward(); backward(); recordLoss(net.loss);
+    }
+    syncWBInputs(); renderAll();
+  }
+  document.getElementById("btnWApply").onclick = () => modWB(false, 0, true);
+  document.getElementById("btnBApply").onclick = () => modWB(true, 0, true);
+  document.getElementById("inpW").onkeydown = e => { if (e.key === "Enter") modWB(false, 0, true); };
+  document.getElementById("inpB").onkeydown = e => { if (e.key === "Enter") modWB(true, 0, true); };
+  document.getElementById("btnWDec").onclick = () => modWB(false, -0.1, false);
+  document.getElementById("btnWInc").onclick = () => modWB(false, +0.1, false);
+  document.getElementById("btnBDec").onclick = () => modWB(true, -0.1, false);
+  document.getElementById("btnBInc").onclick = () => modWB(true, +0.1, false);
+
+  function doStepLearn() {
+    forward(); backward(); updateWeights(); forward(); backward();
+    stepCount++; recordLoss(net.loss); syncWBInputs(); renderAll();
+  }
+  document.getElementById("btnStep").onclick = doStepLearn;
+  document.getElementById("btnBigStep").onclick = doStepLearn;
+  document.getElementById("btn3dStep").onclick = doStepLearn;
+
+  function toggleAuto() {
+    autoTrain = !autoTrain;
+    const b1 = document.getElementById("btnAuto"), b2 = document.getElementById("btnBigAuto");
+    b1.classList.toggle("primary", autoTrain); b2.classList.toggle("primary", autoTrain);
+    b1.textContent = b2.textContent = autoTrain ? "自動学習: ON" : "自動学習: OFF";
+  }
+  document.getElementById("btnAuto").onclick = toggleAuto;
+  document.getElementById("btnBigAuto").onclick = toggleAuto;
+
+  function trainOneFullEpoch() {
+    let sumL = 0;
+    for (let d = 0; d < 10; d++) {
+      loadDigit(d, true); sumL += net.loss; updateWeights(); stepCount++;
+    }
+    return sumL / 10;
+  }
+
+  document.getElementById("btnEdu").onclick = e => {
+    eduMode = !eduMode;
+    document.body.classList.toggle("edu-mode", eduMode);
+    e.target.className = "btn " + (eduMode ? "edu-on" : "edu-off");
+    e.target.textContent = eduMode ? "[✓] 教育モード ON" : "[ ] 教育モード OFF";
+    renderInfoCards();
+  };
+  document.getElementById("btnEpoch").onclick = () => {
+    for (let ep = 0; ep < 10; ep++) recordLoss(trainOneFullEpoch());
+    forward(); backward(); syncWBInputs(); renderAll();
+  };
+  document.getElementById("btnLr").onclick = e => {
+    lrIdx = (lrIdx + 1) % 4; lr = LR_CHOICES[lrIdx];
+    e.target.textContent = `学習率 η=${lr.toFixed(2)}`;
+  };
+  document.getElementById("btnReset").onclick = () => {
+    buildNetwork(false); forward(); backward(); stepCount = 0; lossHist = [net.loss]; syncWBInputs(); renderAll();
+  };
+  document.getElementById("btnClear").onclick = () => { inputX.fill(0); forward(); backward(); renderAll(); };
+  document.getElementById("btnEraser").onclick = e => {
+    eraserMode = !eraserMode;
+    e.target.classList.toggle("primary", eraserMode);
+    e.target.textContent = eraserMode ? "操作: 消しゴム" : "操作: 描く(左)";
+  };
+  document.getElementById("btnBrush").onclick = e => {
+    softBrush = !softBrush;
+    e.target.classList.toggle("primary", softBrush);
+    e.target.textContent = softBrush ? "ペン: ソフト" : "ペン: くっきり";
+  };
+  document.getElementById("btnClearGraph").onclick = () => { lossHist = [net.loss]; renderLossGraph(); };
+
+  setInterval(() => {
+    if (!autoTrain) return;
+    const avgL = trainOneFullEpoch();
+    forward(); backward(); recordLoss(avgL); syncWBInputs(); renderAll();
+  }, 50);
+
+  buildNetwork(false);
+  loadDigit(0, false);
+  lossHist = [net.loss];
+  syncWBInputs();
+  renderLayerControls();
+  renderAll();
+})();
+</script>
+</body>
+</html>
